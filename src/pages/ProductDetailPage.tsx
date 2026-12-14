@@ -153,6 +153,7 @@ export default function ProductDetailPage() {
               fallbackIcon={product.categories?.icon}
               className={`h-72 w-full md:h-[26rem] ${product.is_available ? "" : "grayscale"}`}
               imgClassName="object-contain"
+              thumb={false}
             />
           </div>
 

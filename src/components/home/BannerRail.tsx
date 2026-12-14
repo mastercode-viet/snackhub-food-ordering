@@ -200,6 +200,7 @@ function BannerItem({ banner }: { banner: Banner }) {
         alt=""
         fallbackIcon="📣"
         className="size-full object-cover"
+        thumb={false}
         imgClassName="transition-transform duration-700 ease-out hover:scale-105"
       />
       <div className="pointer-events-none absolute inset-0 rounded-[inherit] ring-1 ring-inset ring-black/5" />

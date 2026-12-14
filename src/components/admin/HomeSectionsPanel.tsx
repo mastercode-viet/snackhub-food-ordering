@@ -170,7 +170,13 @@ function ProductPicker({
                 onChange={() => void toggle(p)}
                 label={`${p[flag] ? "Bỏ" : "Thêm"} ${p.name}`}
               />
-              <ProductImage src={p.image_url} alt={p.name} className="size-9 shrink-0 rounded-card-sm" />
+              <ProductImage
+                src={p.image_url}
+                alt={p.name}
+                className="size-9 shrink-0 rounded-card-sm"
+                width={400}
+                height={400}
+              />
               <div className="min-w-0 flex-1">
                 <p className="truncate text-body-md text-on-surface">{p.name}</p>
                 <p className="truncate text-label-sm text-on-surface-variant">

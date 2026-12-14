@@ -357,6 +357,7 @@ export default function ComboDetailPage({ slug: propSlug, onClose }: { slug?: st
               alt={combo.name}
               fallbackIcon="🍱"
               className={`h-72 w-full md:h-[26rem] ${combo.is_available ? "" : "grayscale"}`}
+              thumb={false}
             />
           </div>
 
@@ -436,6 +437,8 @@ export default function ComboDetailPage({ slug: propSlug, onClose }: { slug?: st
                         src={item.products.image_url}
                         alt={item.products.name}
                         className="size-12 shrink-0 rounded-card-sm"
+                        width={400}
+                        height={400}
                       />
                       <p className="min-w-0 flex-1 text-body-md font-semibold text-on-surface">
                         {item.products.name}

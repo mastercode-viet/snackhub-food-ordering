@@ -44,6 +44,8 @@ export default function ProductCard({
           alt={product.name}
           fallbackIcon={product.categories?.icon}
           className={`aspect-[3/4] w-full ${soldOut ? "opacity-45 grayscale" : ""}`}
+          width={400}
+          height={533}
           imgClassName="object-contain transition-transform duration-500 ease-out group-hover:scale-105"
         />
       </div>

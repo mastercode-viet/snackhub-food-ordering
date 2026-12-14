@@ -368,6 +368,8 @@ export default function OrderTrackingPage() {
                   src={item.product_image_url}
                   alt={item.product_name}
                   className="size-14 shrink-0 rounded-card-sm"
+                  width={400}
+                  height={400}
                 />
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-label-lg font-bold text-on-surface">

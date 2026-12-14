@@ -245,6 +245,8 @@ function ComboRow({
           alt={combo.name}
           fallbackIcon="🍱"
           className="size-16 shrink-0 rounded-card-sm"
+          width={400}
+          height={400}
         />
 
         <div className="min-w-0 flex-1">
@@ -500,7 +502,7 @@ function ComboForm({
             <ImagePlus size={15} strokeWidth={2.2} />
             {uploading ? "Đang tải…" : values.image_url ? "Đổi ảnh" : "Tải ảnh combo"}
           </button>
-          <p className="text-label-xs text-on-surface-variant">Ảnh vuông hoặc ngang, tối đa 3MB.</p>
+          <p className="text-label-xs text-on-surface-variant">Ảnh vuông hoặc ngang, tối đa 15MB (tự nén khi tải lên).</p>
         </div>
       </div>
 

@@ -2,6 +2,11 @@ import { supabase } from "@/lib/supabase";
 import type { OrderItemView } from "@/lib/queries";
 import type { Tables } from "@/types/database";
 import { mondayOf } from "@/lib/format";
+import {
+  IMAGE_BANNER_MAX_WIDTH,
+  IMAGE_MAIN_MAX_WIDTH,
+  optimizeProductImage,
+} from "@/lib/productImageOptimize";
 
 /**
  * Truy vấn chỉ Admin dùng. Ghi được hay không là do RLS (`is_admin()`) quyết
@@ -872,27 +877,81 @@ export async function setProductAvailability(id: string, isAvailable: boolean): 
 
 /**
  * Bucket product-images đã có sẵn: public read, ghi/xoá chỉ is_admin(),
- * tối đa 3MB, chỉ nhận webp/jpeg/png/avif. Chặn sớm ở client để khách khỏi
- * chờ upload xong mới nhận lỗi từ Storage.
+ * chỉ nhận webp/jpeg/png/avif. Ảnh được nén ngay trên trình duyệt nên file gốc
+ * có thể tới 15MB; giới hạn 3MB của bucket kiểm tra trên file ĐÃ nén.
  */
 const IMAGE_MAX_BYTES = 3 * 1024 * 1024;
+/**
+ * Ảnh GỐC được phép lớn hơn giới hạn bucket vì client nén còn ~100KB trước khi
+ * upload. Ngưỡng này chỉ để không giải mã file quá nặng trong trình duyệt.
+ */
+const IMAGE_MAX_INPUT_BYTES = 15 * 1024 * 1024;
 const IMAGE_TYPES = ["image/webp", "image/jpeg", "image/png", "image/avif"];
 
-export async function uploadProductImage(file: File): Promise<string> {
+/**
+ * Cache 1 năm vì MỖI lần upload đều là một tên file mới (uuid) — không bao giờ
+ * ghi đè URL cũ, nên trình duyệt giữ ảnh mà không cần tải lại từ Supabase.
+ * Đổi ảnh = tên mới, đúng yêu cầu khi cache dài.
+ */
+const IMAGE_CACHE_CONTROL = "31536000";
+
+function imageExt(mime: string): string {
+  if (mime === "image/jpeg") return "jpg";
+  if (mime === "image/png") return "png";
+  return "webp";
+}
+
+async function uploadProductImageFile(path: string, blob: Blob): Promise<void> {
+  const { error } = await supabase.storage.from("product-images").upload(path, blob, {
+    contentType: blob.type || "image/webp",
+    cacheControl: IMAGE_CACHE_CONTROL,
+    upsert: false,
+  });
+  if (error) throw error;
+}
+
+/**
+ * Tải ảnh lên bucket `product-images` sau khi đã nén ngay tại trình duyệt:
+ * rộng tối đa 800px (banner 1600px), WebP q78, kèm thumbnail 400px cùng tên
+ * `<uuid>-thumb.webp`. Trả về URL công khai của ẢNH LỚN — trang danh sách tự
+ * suy ra URL thumbnail từ đó (xem `thumbUrlFor`).
+ */
+export async function uploadProductImage(
+  file: File,
+  options: { variant?: "product" | "banner" } = {},
+): Promise<string> {
   if (!IMAGE_TYPES.includes(file.type)) {
     throw new Error("Ảnh phải là WEBP, JPEG, PNG hoặc AVIF.");
   }
-  if (file.size > IMAGE_MAX_BYTES) {
-    throw new Error("Ảnh tối đa 3MB. Nén bớt rồi tải lại nhé.");
+  if (file.size > IMAGE_MAX_INPUT_BYTES) {
+    throw new Error("Ảnh tối đa 15MB. Chọn ảnh nhẹ hơn nhé.");
   }
 
-  const ext = file.type.split("/")[1].replace("jpeg", "jpg");
-  const path = `${crypto.randomUUID()}.${ext}`;
+  const banner = options.variant === "banner";
+  const optimized = await optimizeProductImage(file, {
+    maxWidth: banner ? IMAGE_BANNER_MAX_WIDTH : IMAGE_MAIN_MAX_WIDTH,
+    withThumb: !banner,
+  });
 
-  const { error } = await supabase.storage
-    .from("product-images")
-    .upload(path, file, { cacheControl: "31536000", upsert: false });
-  if (error) throw error;
+  // Kiểm tra trên file ĐÃ nén, đúng giới hạn của bucket.
+  if (optimized.main.size > IMAGE_MAX_BYTES) {
+    throw new Error("Không nén được ảnh xuống dưới 3MB. Thử ảnh khác nhé.");
+  }
+
+  const base = crypto.randomUUID();
+  const ext = imageExt(optimized.main.type);
+  const path = `${base}.${ext}`;
+  await uploadProductImageFile(path, optimized.main);
+
+  if (optimized.thumb) {
+    try {
+      await uploadProductImageFile(`${base}-thumb.${ext}`, optimized.thumb);
+    } catch (err) {
+      // Thiếu thumbnail không được làm hỏng thao tác lưu ảnh: trang danh sách
+      // tự rơi về ảnh lớn khi file -thumb không tồn tại.
+      console.warn("Không tải được thumbnail, ảnh lớn vẫn dùng được:", err);
+    }
+  }
 
   return supabase.storage.from("product-images").getPublicUrl(path).data.publicUrl;
 }

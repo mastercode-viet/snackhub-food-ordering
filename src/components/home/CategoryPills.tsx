@@ -1,6 +1,6 @@
-import { useState } from "react";
 import { motion } from "motion/react";
 import { CategoryRowSkeleton, Skeleton } from "@/components/Skeleton";
+import { useThumbFallback } from "@/hooks/useThumbFallback";
 import type { Tables } from "@/types/database";
 
 export type CategoryItem = {
@@ -25,17 +25,19 @@ function CategoryIconVisual({
   className: string;
   emojiClassName?: string;
 }) {
-  const [failed, setFailed] = useState(false);
-  const showImage = item.image_url && !failed;
+  // Ảnh upload từ luồng mới có thumbnail 400px; ảnh danh mục cũ chưa chạy
+  // script tối ưu thì `-thumb` trả 404 — rơi về ẢNH GỐC, không phải emoji.
+  const { src, showImage, onError } = useThumbFallback(item.image_url);
 
   return (
     <span aria-hidden="true" className={`grid shrink-0 place-items-center overflow-hidden ${className}`}>
       {showImage ? (
         <img
-          src={item.image_url!}
+          src={src!}
           alt=""
           loading="lazy"
-          onError={() => setFailed(true)}
+          decoding="async"
+          onError={onError}
           className="size-full rounded-full object-cover"
         />
       ) : (

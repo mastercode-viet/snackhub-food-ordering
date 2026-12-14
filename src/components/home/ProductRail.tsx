@@ -168,6 +168,8 @@ function RailCard({
             alt={product.name}
             fallbackIcon={product.categories?.icon}
             className={`size-20 shrink-0 rounded-card-sm ${soldOut ? "opacity-45 grayscale" : ""}`}
+            width={400}
+            height={400}
           />
 
           <div className="flex min-w-0 flex-1 flex-col justify-center">
@@ -218,6 +220,8 @@ function RailCard({
             alt={product.name}
             fallbackIcon={product.categories?.icon}
             className={`aspect-square w-full ${soldOut ? "opacity-45 grayscale" : ""}`}
+            width={400}
+            height={400}
             imgClassName="transition-transform duration-500 ease-out group-hover:scale-108"
           />
 

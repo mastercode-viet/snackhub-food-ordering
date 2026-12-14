@@ -24,7 +24,7 @@ type RunFn = (action: () => Promise<unknown>, okMessage: string) => Promise<void
 /**
  * Quản lý banner trang chủ (dải nằm ngay trên mục combo).
  *
- * Ảnh dùng chung bucket `product-images` — cùng giới hạn 3MB, cùng danh sách
+ * Ảnh dùng chung bucket `product-images` — được nén trước khi tải lên, cùng danh sách
  * định dạng, không dựng thêm bucket chỉ để chứa vài tấm banner.
  */
 export default function AdminBannersPage() {
@@ -183,6 +183,7 @@ function BannerRow({
           alt=""
           fallbackIcon="📣"
           className="h-12 w-20 shrink-0 rounded-card-sm"
+          thumb={false}
         />
         {/* Không còn tên banner, nên ảnh chính là thứ để nhận ra nó. Dòng chữ
             chỉ còn thứ tự và link. */}
@@ -231,7 +232,9 @@ function BannerForm({
   async function onPickImage(file: File) {
     setUploading(true);
     try {
-      set("image_url", await uploadProductImage(file));
+      // Banner hiển thị full-width nên giữ ảnh lớn hơn ảnh món (1600px) và
+      // không cần thumbnail.
+      set("image_url", await uploadProductImage(file, { variant: "banner" }));
       toast.success("Đã tải ảnh lên.");
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Tải ảnh thất bại.");
@@ -286,6 +289,7 @@ function BannerForm({
         alt=""
         fallbackIcon="📣"
         className="h-32 w-full rounded-card-sm"
+        thumb={false}
       />
 
       <div className="flex flex-col gap-1">
@@ -310,7 +314,7 @@ function BannerForm({
           {uploading ? "Đang tải…" : values.image_url ? "Đổi ảnh" : "Tải ảnh lên"}
         </button>
         <p className="text-label-xs text-on-surface-variant">
-          WEBP/JPG/PNG/AVIF, tối đa 3MB. Ảnh ngang, nên rộng ~1200px.
+          WEBP/JPG/PNG/AVIF, tối đa 15MB (tự nén). Ảnh ngang, nên rộng ~1600px.
         </p>
       </div>
 

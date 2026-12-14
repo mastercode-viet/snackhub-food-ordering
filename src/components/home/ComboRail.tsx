@@ -120,6 +120,8 @@ function ComboCard({
           alt={combo.name}
           fallbackIcon="🍱"
           className="size-20 shrink-0 rounded-card-sm"
+          width={400}
+          height={400}
         />
 
         <div className="flex min-w-0 flex-1 flex-col justify-center gap-1">
