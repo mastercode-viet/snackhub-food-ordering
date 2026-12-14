@@ -73,9 +73,15 @@ export async function checkIn(
   proof: { latitude: number; longitude: number; image: Blob },
 ): Promise<TimeLog> {
   const path = `${staffId}/${crypto.randomUUID()}.jpg`;
+  // Cache 1 năm + tên file uuid mới cho mỗi lần check-in: ảnh không bao giờ bị
+  // ghi đè nên trình duyệt/CDN giữ được lâu thay vì tải lại (mặc định 3600s).
   const { error: uploadErr } = await supabase.storage
     .from(ATTENDANCE_BUCKET)
-    .upload(path, proof.image, { contentType: "image/jpeg", upsert: false });
+    .upload(path, proof.image, {
+      contentType: "image/jpeg",
+      cacheControl: "31536000",
+      upsert: false,
+    });
   if (uploadErr) throw new Error("Không tải được ảnh check-in lên, thử lại nhé.");
 
   const { data, error } = await supabase
@@ -396,34 +402,40 @@ export async function deleteTimeLog(id: string): Promise<void> {
 // ── Lịch sử điểm danh (ảnh + toạ độ) — chỉ superadmin ─────────────────────
 
 /** range from/to là ngày "YYYY-MM-DD" theo giờ máy, tính trọn ngày `to`; "all" = không lọc ngày (tối đa 500 dòng mới nhất). */
-export async function fetchAttendanceHistory(range: "all" | { from: string; to: string }): Promise<OpenTimeLog[]> {
+export const ATTENDANCE_PAGE_SIZE = 20;
+
+/**
+ * Một TRANG lịch sử điểm danh (20 dòng) — phân trang ở server thay vì kéo
+ * cả 500 dòng về một lần mở trang. Mỗi dòng có một ảnh trong bucket private
+ * nên tải cả loạt là tốn egress mà admin hiếm khi xem hết.
+ */
+export async function fetchAttendanceHistory(opts: {
+  range: "all" | { from: string; to: string };
+  page: number;
+}): Promise<{ rows: OpenTimeLog[]; total: number }> {
+  const from = Math.max(0, opts.page - 1) * ATTENDANCE_PAGE_SIZE;
   let query = supabase
     .from("time_logs")
-    .select("*, staff:staff_profiles(id, full_name)")
+    .select("*, staff:staff_profiles(id, full_name)", { count: "exact" })
     .order("check_in_at", { ascending: false })
-    .limit(500);
-  if (range !== "all") {
-    const toExclusive = new Date(`${range.to}T00:00:00`);
+    .range(from, from + ATTENDANCE_PAGE_SIZE - 1);
+  if (opts.range !== "all") {
+    const toExclusive = new Date(`${opts.range.to}T00:00:00`);
     toExclusive.setDate(toExclusive.getDate() + 1);
     query = query
-      .gte("check_in_at", new Date(`${range.from}T00:00:00`).toISOString())
+      .gte("check_in_at", new Date(`${opts.range.from}T00:00:00`).toISOString())
       .lt("check_in_at", toExclusive.toISOString());
   }
-  const { data, error } = await query;
+  const { data, error, count } = await query;
   if (error) throw error;
-  return data as unknown as OpenTimeLog[];
+  return { rows: data as unknown as OpenTimeLog[], total: count ?? 0 };
 }
 
-/** Bucket private → đổi path sang signed URL (1 giờ). Trả map path → URL, path lỗi thì bỏ qua. */
-export async function fetchAttendanceImageUrls(paths: string[]): Promise<Record<string, string>> {
-  if (paths.length === 0) return {};
-  const { data, error } = await supabase.storage.from(ATTENDANCE_BUCKET).createSignedUrls(paths, 60 * 60);
+/** Bucket private → ký signed URL (1 giờ) cho ĐÚNG MỘT ảnh. Chỉ dùng khi admin bấm xem. */
+export async function fetchAttendanceImageUrl(path: string): Promise<string | null> {
+  const { data, error } = await supabase.storage.from(ATTENDANCE_BUCKET).createSignedUrl(path, 60 * 60);
   if (error) throw error;
-  const urls: Record<string, string> = {};
-  for (const item of data) {
-    if (item.path && item.signedUrl) urls[item.path] = item.signedUrl;
-  }
-  return urls;
+  return data?.signedUrl ?? null;
 }
 
 export type StaffAttendanceStats = {
