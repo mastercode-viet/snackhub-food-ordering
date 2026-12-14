@@ -105,6 +105,7 @@
 **Môi trường:**
 - Tách riêng Supabase project cho **dev/staging** và **production**.
 - Netlify preview deploy dùng biến môi trường riêng.
+- **Python (skill `ui-ux-pro-max` ở `.claude/skills/`):** dùng `py` (Python 3.12). Lệnh `python` đang trỏ vào shortcut Microsoft Store và báo "Python was not found".
 
 **Deploy:**
 - Frontend: deploy tự động qua Netlify khi push code.
