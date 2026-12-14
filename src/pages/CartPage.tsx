@@ -4,6 +4,7 @@ import { Link, useNavigate } from "react-router-dom";
 import { ArrowRight, PlusCircle, ShieldCheck } from "lucide-react";
 import { motion, AnimatePresence } from "motion/react";
 import CartLine from "@/components/cart/CartLine";
+import NoteDialog from "@/components/cart/NoteDialog";
 import SuggestionRow from "@/components/cart/SuggestionRow";
 import EmptyState from "@/components/ui/EmptyState";
 import { Skeleton } from "@/components/Skeleton";
@@ -19,9 +20,14 @@ export default function CartPage() {
   const setQuantity = useCartStore((s) => s.setQuantity);
   const updateItem = useCartStore((s) => s.updateItem);
   const removeItem = useCartStore((s) => s.removeItem);
+  const setNote = useCartStore((s) => s.setNote);
   const clear = useCartStore((s) => s.clear);
 
   const [confirmClear, setConfirmClear] = useState(false);
+  // Chỉ lưu id dòng đang sửa: đọc lại dòng từ `items` mỗi lần render để popup
+  // luôn thấy ghi chú mới nhất.
+  const [noteLineId, setNoteLineId] = useState<string | null>(null);
+  const noteItem = noteLineId ? items.find((i) => i.lineId === noteLineId) : undefined;
 
   const settings = useStoreSettings();
   const storeOpen = useStoreOpen();
@@ -138,6 +144,7 @@ export default function CartPage() {
                   check={sync.checks[item.lineId]}
                   onQuantityChange={(q) => setQuantity(item.lineId, q)}
                   onRemove={() => removeItem(item.lineId)}
+                  onEditNote={() => setNoteLineId(item.lineId)}
                   onAcceptPrice={() => {
                     const issue = sync.checks[item.lineId]?.issue;
                     if (issue?.kind === "price_changed") {
@@ -226,6 +233,15 @@ export default function CartPage() {
           </div>
         </div>
       </div>
+
+      {noteItem && (
+        <NoteDialog
+          itemName={noteItem.name}
+          initialNote={noteItem.note}
+          onSave={(note) => setNote(noteItem.lineId, note)}
+          onClose={() => setNoteLineId(null)}
+        />
+      )}
     </div>
   );
 }

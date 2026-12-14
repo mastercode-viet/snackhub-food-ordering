@@ -1,13 +1,23 @@
 import { NavLink } from "react-router-dom";
 import { Phone, ReceiptText, ShoppingBag, Store, UtensilsCrossed } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
-import { motion } from "motion/react";
-import { useCartCount } from "@/store/cart";
+import { motion, useReducedMotion } from "motion/react";
+import { useCartCount, useCartStore } from "@/store/cart";
 
 type Tab = { to: string; label: string; icon: LucideIcon; badge?: number };
 
+/**
+ * Rung nhẹ mỗi lần khách thêm món vào giỏ (`bump` tăng). Đổi `key` để
+ * framer chạy lại animation thay vì bỏ qua vì giá trị đích không đổi.
+ * Tôn trọng prefers-reduced-motion: tắt hẳn thay vì đổi sang rung khác.
+ */
+const SHAKE = { rotate: [0, -9, 8, -5, 3, 0] };
+
 export default function BottomNav() {
   const cartCount = useCartCount();
+  const bump = useCartStore((s) => s.bump);
+  const reduceMotion = useReducedMotion();
+  const shake = bump > 0 && !reduceMotion;
 
   const tabs: Tab[] = [
     { to: "/", label: "Trang chủ", icon: Store },
@@ -42,7 +52,14 @@ export default function BottomNav() {
               >
                 {({ isActive }) => (
                   <>
-                    <Icon size={18} strokeWidth={isActive ? 2.5 : 2} />
+                    <motion.span
+                      key={to === "/gio-hang" ? bump : 0}
+                      animate={to === "/gio-hang" && shake ? SHAKE : { rotate: 0 }}
+                      transition={{ duration: 0.45, ease: "easeInOut" }}
+                      className="flex items-center"
+                    >
+                      <Icon size={18} strokeWidth={isActive ? 2.5 : 2} />
+                    </motion.span>
                     <span>{label}</span>
                     {badge !== undefined && badge > 0 && (
                       <motion.span
@@ -84,7 +101,12 @@ export default function BottomNav() {
                       />
                     )}
 
-                    <span className="relative flex items-center justify-center">
+                    <motion.span
+                      key={`wrap-${to === "/gio-hang" ? bump : 0}`}
+                      animate={to === "/gio-hang" && shake ? SHAKE : { rotate: 0 }}
+                      transition={{ duration: 0.45, ease: "easeInOut" }}
+                      className="relative flex items-center justify-center"
+                    >
                       <motion.span
                         animate={isActive ? { scale: [1, 1.2, 1] } : { scale: 1 }}
                         transition={{ duration: 0.25 }}
@@ -104,7 +126,7 @@ export default function BottomNav() {
                           {badge > 99 ? "99+" : badge}
                         </motion.span>
                       )}
-                    </span>
+                    </motion.span>
 
                     <span
                       className={`mt-0.5 text-label-xs normal-case tracking-normal transition-colors duration-200 ${isActive ? "font-bold text-primary" : "text-on-surface-variant"

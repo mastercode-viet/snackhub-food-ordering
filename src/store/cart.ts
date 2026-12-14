@@ -156,8 +156,16 @@ export function comboToCartItem(
 
 type CartState = {
   items: CartItem[];
+  /**
+   * Đếm số lần thêm món — BottomNav dùng để rung nhẹ icon giỏ hàng mỗi lần
+   * khách thêm món. Chỉ nằm trong bộ nhớ, không ghi xuống localStorage (xem
+   * `partialize`), nếu không icon sẽ rung lại mỗi lần mở app.
+   */
+  bump: number;
   addItem: (item: NewCartItem) => void;
   setQuantity: (lineId: string, quantity: number) => void;
+  /** Ghi chú riêng của từng dòng — áp cho cả sản phẩm lẻ và combo. */
+  setNote: (lineId: string, note: string) => void;
   // Chỉ dùng để cập nhật giá sản phẩm sau khi useCartSync phát hiện đổi giá
   // (xem CartPage.tsx) — combo có giá cố định, không có "issue" dạng này.
   updateItem: (lineId: string, patch: Partial<ProductCartItem>) => void;
@@ -169,6 +177,7 @@ export const useCartStore = create<CartState>()(
   persist(
     (set) => ({
       items: [],
+      bump: 0,
 
       addItem: (incoming) =>
         set((state) => {
@@ -177,6 +186,7 @@ export const useCartStore = create<CartState>()(
 
           if (existing) {
             return {
+              bump: state.bump + 1,
               items: state.items.map((i) =>
                 i.lineId === existing.lineId
                   ? { ...i, quantity: Math.min(99, i.quantity + incoming.quantity) }
@@ -185,8 +195,17 @@ export const useCartStore = create<CartState>()(
             };
           }
 
-          return { items: [...state.items, { ...incoming, lineId: newId() }] };
+          return { bump: state.bump + 1, items: [...state.items, { ...incoming, lineId: newId() }] };
         }),
+
+      setNote: (lineId, note) =>
+        set((state) => ({
+          // Chuỗi rỗng → null, để dòng "không ghi chú" vẫn gộp chung được với
+          // dòng vừa thêm từ thực đơn.
+          items: state.items.map((i) =>
+            i.lineId === lineId ? { ...i, note: note.trim() || null } : i,
+          ),
+        })),
 
       setQuantity: (lineId, quantity) =>
         set((state) => ({
@@ -213,6 +232,7 @@ export const useCartStore = create<CartState>()(
     {
       name: "snackhub-cart",
       version: 5,
+      partialize: (state) => ({ items: state.items }),
       // v1 chưa lưu categoryId; v2 chưa có "kind"; v3 combo chưa có basePrice/components.
       migrate: (persisted, version) => {
         let items = ((persisted as { items?: unknown[] })?.items ?? []) as Record<string, unknown>[];

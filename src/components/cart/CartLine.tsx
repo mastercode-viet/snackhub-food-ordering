@@ -1,4 +1,4 @@
-import { Minus, Plus, X } from "lucide-react";
+import { Minus, Pencil, Plus, X } from "lucide-react";
 import { motion } from "motion/react";
 import ProductImage from "@/components/product/ProductImage";
 import { formatVnd } from "@/lib/format";
@@ -11,12 +11,14 @@ export default function CartLine({
   onQuantityChange,
   onRemove,
   onAcceptPrice,
+  onEditNote,
 }: {
   item: CartItem;
   check?: LineCheck;
   onQuantityChange: (quantity: number) => void;
   onRemove: () => void;
   onAcceptPrice: () => void;
+  onEditNote: () => void;
 }) {
   const issue = check?.issue ?? null;
   const blocked = check?.blocking ?? false;
@@ -77,6 +79,8 @@ export default function CartLine({
           alt={item.name}
           fallbackIcon={item.kind === "combo" ? "🍱" : item.categoryIcon}
           className={`size-20 shrink-0 rounded-card-sm ${blocked ? "opacity-45 grayscale" : ""}`}
+          width={400}
+          height={400}
         />
 
         <div className="flex min-w-0 flex-1 flex-col">
@@ -102,10 +106,23 @@ export default function CartLine({
             </p>
           )}
           {item.note && (
-            <p className="mt-0.5 truncate text-body-sm italic text-on-surface-variant/80">
+            <p className="mt-0.5 line-clamp-2 text-body-sm italic text-on-surface-variant/80">
               “{item.note}”
             </p>
           )}
+
+          {/* Ghi chú là thứ khách hay sửa nhất trong giỏ (đổi topping, đổi lời
+              dặn), nên để ngay dưới tên món thay vì giấu trong menu phụ. */}
+          <button
+            type="button"
+            onClick={onEditNote}
+            // -my-2 + min-h 44px: vùng bấm đủ lớn mà không làm dòng giỏ hàng
+            // cao thêm — mỗi dòng đã có ảnh 80px và hàng số lượng.
+            className="-my-2 mt-1 flex min-h-[44px] items-center gap-1 self-start rounded-full px-1.5 text-label-xs font-semibold text-on-surface-variant transition-colors hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+          >
+            <Pencil size={12} strokeWidth={2.6} />
+            {item.note ? "Sửa ghi chú" : "Thêm ghi chú"}
+          </button>
 
           <div className="mt-2.5 flex items-center justify-between gap-2">
             <span className="text-label-lg font-extrabold text-primary">
