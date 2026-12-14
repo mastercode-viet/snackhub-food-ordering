@@ -5,11 +5,13 @@ import { discountAmountLabel, discountedPrice, formatVnd } from "@/lib/format";
 import { normalizeSearch, toSlug } from "@/lib/text";
 import { toast } from "@/store/toast";
 import ProductImage from "@/components/product/ProductImage";
+import { useThumbFallback } from "@/hooks/useThumbFallback";
 import { FormField, LabeledSwitch, MoneyInput, Toggle, inputClass } from "@/components/admin/AdminForm";
 import EmptyState from "@/components/ui/EmptyState";
 import ErrorState from "@/components/ui/ErrorState";
 import { Skeleton } from "@/components/Skeleton";
 import { BulkDeleteBar, SelectCheckbox, useBulkSelection } from "@/components/admin/BulkSelect";
+import Pagination from "@/components/admin/Pagination";
 import {
   createCategory,
   createProduct,
@@ -29,6 +31,10 @@ import {
 type Tab = "products" | "categories";
 type RunFn = (action: () => Promise<unknown>, okMessage: string) => Promise<void>;
 
+/** Số dòng mỗi trang ở danh sách: đủ để soát nhanh trên điện thoại, không phải cuộn quá dài. */
+const PRODUCTS_PER_PAGE = 12;
+const CATEGORIES_PER_PAGE = 12;
+
 export default function AdminCatalogPage() {
   const state = useAsync(
     async () => ({
@@ -42,6 +48,9 @@ export default function AdminCatalogPage() {
   const [query, setQuery] = useState("");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
+  const [page, setPage] = useState(1);
+  const listRef = useRef<HTMLElement>(null);
+  const formRef = useRef<HTMLElement>(null);
 
   const run: RunFn = async (action, okMessage) => {
     try {
@@ -62,8 +71,51 @@ export default function AdminCatalogPage() {
     return products.filter((p) => normalizeSearch(p.name).includes(q));
   }, [products, query]);
 
+  const pageCount = Math.max(1, Math.ceil(visible.length / PRODUCTS_PER_PAGE));
+  // Xoá/tìm xong tổng số trang co lại thì kẹp về trang cuối còn dữ liệu.
+  const currentPage = Math.min(page, pageCount);
+  const pageProducts = useMemo(
+    () => visible.slice((currentPage - 1) * PRODUCTS_PER_PAGE, currentPage * PRODUCTS_PER_PAGE),
+    [visible, currentPage],
+  );
+
   const selected = products.find((p) => p.id === selectedId) ?? null;
-  const bulk = useBulkSelection(visible.map((p) => p.id));
+  // Chọn nhiều chỉ tính các dòng trong trang đang xem.
+  const bulk = useBulkSelection(pageProducts.map((p) => p.id));
+
+  // Đổi trang thì bỏ chọn cũ — "Chọn tất cả" chỉ có nghĩa trong trang đang xem,
+  // giữ tick cũ sẽ khiến thanh xoá báo số lệch với thứ thật sự bị xoá.
+  const clearBulk = bulk.clear;
+  useEffect(() => {
+    clearBulk();
+  }, [currentPage, clearBulk]);
+
+  /**
+   * Mobile: form sửa nằm DƯỚI danh sách nên bấm một dòng trông như không có gì
+   * xảy ra. Cuộn cửa sổ tới form, chừa 12px cho dễ thở.
+   *
+   * Tự tính toạ độ rồi `window.scrollTo` thay vì `scrollIntoView`: khung `<aside>`
+   * luôn nằm sẵn trên trang (lúc chưa chọn thì là ô “Chọn một món để sửa”), nên
+   * toạ độ đúng ngay cả khi form chưa kịp render — không phải chờ.
+   */
+  function scrollToForm() {
+    if (!window.matchMedia("(max-width: 1279px)").matches) return;
+    const el = formRef.current;
+    if (!el) return;
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    window.scrollTo({
+      top: window.scrollY + el.getBoundingClientRect().top - 12,
+      behavior: reduce ? "auto" : "smooth",
+    });
+  }
+
+  // Bấm dòng đã chọn sẵn thì state không đổi nên effect không chạy; các handler
+  // bên dưới gọi thẳng `scrollToForm` để lần bấm nào cũng có phản hồi.
+  useEffect(() => {
+    if (!selectedId && !creating) return;
+    requestAnimationFrame(scrollToForm);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedId, creating]);
 
   return (
     <div className="flex flex-col gap-space-lg">
@@ -88,6 +140,7 @@ export default function AdminCatalogPage() {
             setSelectedId(null);
             setCreating(true);
             setTab("products");
+            scrollToForm();
           }}
           className="inline-flex min-h-[44px] items-center gap-1.5 rounded-card bg-primary-container px-4 text-label-lg text-on-primary-container transition-opacity hover:opacity-90"
         >
@@ -113,7 +166,10 @@ export default function AdminCatalogPage() {
         <CategoryPanel categories={categories} onRun={run} />
       ) : (
         <div className="flex flex-col gap-gutter-mobile xl:flex-row xl:gap-gutter">
-          <section className="flex min-w-0 flex-1 flex-col gap-space-md rounded-card-lg bg-surface-container-lowest p-4 shadow-card">
+          <section
+            ref={listRef}
+            className="flex min-w-0 flex-1 flex-col gap-space-md rounded-card-lg bg-surface-container-lowest p-4 shadow-card"
+          >
             <div className="relative">
               <Search
                 size={16}
@@ -123,7 +179,10 @@ export default function AdminCatalogPage() {
               />
               <input
                 value={query}
-                onChange={(e) => setQuery(e.target.value)}
+                onChange={(e) => {
+                  setQuery(e.target.value);
+                  setPage(1);
+                }}
                 placeholder="Tìm món theo tên…"
                 className="min-h-[44px] w-full rounded-card border border-outline-variant bg-surface-container-lowest pl-9 pr-3 text-body-md text-on-surface placeholder:text-on-surface-variant/60 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-container"
               />
@@ -135,7 +194,7 @@ export default function AdminCatalogPage() {
               <>
                 <BulkDeleteBar
                   selection={bulk}
-                  items={visible}
+                  items={pageProducts}
                   noun="món"
                   nameOf={(p) => p.name}
                   deleteOne={(p) => deleteProduct(p.id)}
@@ -145,7 +204,7 @@ export default function AdminCatalogPage() {
                   }}
                 />
                 <ul className="flex flex-col divide-y divide-outline-variant">
-                  {visible.map((p) => (
+                  {pageProducts.map((p) => (
                     <ProductRow
                       key={p.id}
                       product={p}
@@ -155,6 +214,7 @@ export default function AdminCatalogPage() {
                       onSelect={() => {
                         setCreating(false);
                         setSelectedId(p.id);
+                        scrollToForm();
                       }}
                       onToggle={() =>
                         void run(
@@ -165,11 +225,23 @@ export default function AdminCatalogPage() {
                     />
                   ))}
                 </ul>
+                <Pagination
+                  page={currentPage}
+                  pageSize={PRODUCTS_PER_PAGE}
+                  total={visible.length}
+                  onChange={(p) => {
+                    setPage(p);
+                    // Đang đứng ở đáy danh sách; nhảy trang mà không cuộn lên thì
+                    // người dùng thấy mấy dòng cuối và tưởng danh sách đứng yên.
+                    listRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+                  }}
+                  noun="món"
+                />
               </>
             )}
           </section>
 
-          <aside className="w-full shrink-0 xl:w-[400px]">
+          <aside ref={formRef} className="w-full shrink-0 xl:w-[400px]">
             {creating ? (
               <ProductForm
                 key="new"
@@ -236,47 +308,61 @@ function ProductRow({
   onSelect: () => void;
   onToggle: () => void;
 }) {
+  const meta = [
+    product.categories?.name ?? "chưa có danh mục",
+    product.is_featured ? "nổi bật" : "",
+    product.discount_value > 0
+      ? `giảm ${discountAmountLabel(product.discount_type, product.discount_value)}`
+      : "",
+  ]
+    .filter(Boolean)
+    .join(" · ");
+
   return (
+    // Mobile: tên món chiếm trọn một dòng (tối đa 2 dòng), giá + công tắc
+    // xuống hàng dưới. Trước đây giá và công tắc nằm cùng hàng với tên nên
+    // tên chỉ còn vài ký tự — không đọc được món nào với món nào.
     <li
-      className={`flex items-center gap-3 rounded-card px-2 py-2.5 transition-colors ${
+      className={`flex flex-wrap items-center gap-x-2 gap-y-1 rounded-card px-2 py-2.5 transition-colors ${
         active ? "bg-surface-container" : "hover:bg-surface-container-low"
       }`}
     >
-      <SelectCheckbox checked={checked} onChange={onCheck} label={`Chọn ${product.name}`} />
-      <button
-        type="button"
-        onClick={onSelect}
-        className="flex min-h-[44px] min-w-0 flex-1 items-center gap-3 text-left"
-      >
-        <ProductImage
-          src={product.image_url}
-          alt={product.name}
-          className="size-11 shrink-0 rounded-card-sm"
-        />
-        <div className="min-w-0 flex-1">
-          <p className="truncate text-body-md text-on-surface">{product.name}</p>
-          <p className="truncate text-label-sm text-on-surface-variant">
-            {product.categories?.name ?? "chưa có danh mục"}
-            {product.is_featured ? " · nổi bật" : ""}
-            {product.discount_value > 0
-              ? ` · giảm ${discountAmountLabel(product.discount_type, product.discount_value)}`
-              : ""}
-          </p>
-        </div>
-        <span className="shrink-0 text-label-md text-primary">
-          {formatVnd(product.base_price)}
-        </span>
-      </button>
+      <div className="flex min-w-0 flex-1 basis-full items-start gap-2 sm:basis-auto sm:items-center sm:gap-3">
+        <SelectCheckbox checked={checked} onChange={onCheck} label={`Chọn ${product.name}`} />
+        <button
+          type="button"
+          onClick={onSelect}
+          className="flex min-h-[44px] min-w-0 flex-1 items-start gap-3 text-left sm:items-center"
+        >
+          <ProductImage
+            src={product.image_url}
+            alt={product.name}
+            className="size-11 shrink-0 rounded-card-sm"
+            width={400}
+            height={400}
+          />
+          <div className="min-w-0 flex-1">
+            <p className="line-clamp-2 break-words text-body-md text-on-surface">
+              {product.name}
+            </p>
+            <p className="truncate text-label-sm text-on-surface-variant">{meta}</p>
+          </div>
+        </button>
+      </div>
 
-      {/* Công tắc còn/hết hàng: thao tác nhiều nhất trong ngày nên để ngay
-          ngoài danh sách, không chôn trong form. */}
-      <LabeledSwitch
-        on={product.is_available}
-        onChange={onToggle}
-        onLabel="Còn bán"
-        offLabel="Tạm hết"
-        tone="danger"
-      />
+      <div className="flex w-full shrink-0 items-center justify-between gap-2 sm:w-auto sm:justify-end">
+        <span className="text-label-md text-primary">{formatVnd(product.base_price)}</span>
+
+        {/* Công tắc còn/hết hàng: thao tác nhiều nhất trong ngày nên để ngay
+            ngoài danh sách, không chôn trong form. */}
+        <LabeledSwitch
+          on={product.is_available}
+          onChange={onToggle}
+          onLabel="Còn bán"
+          offLabel="Tạm hết"
+          tone="danger"
+        />
+      </div>
     </li>
   );
 }
@@ -393,7 +479,7 @@ function ProductForm({
             <ImagePlus size={16} strokeWidth={2.2} />
             {uploading ? "Đang tải…" : values.image_url ? "Đổi ảnh" : "Tải ảnh lên"}
           </button>
-          <p className="text-label-xs text-on-surface-variant">WEBP/JPG/PNG/AVIF, tối đa 3MB</p>
+          <p className="text-label-xs text-on-surface-variant">WEBP/JPG/PNG/AVIF, tối đa 15MB — tự nén khi tải lên</p>
         </div>
       </div>
 
@@ -572,12 +658,9 @@ function CategoryImageBadge({
   onPick: (file: File) => void;
 }) {
   const fileRef = useRef<HTMLInputElement>(null);
-  const [failed, setFailed] = useState(false);
-  const showImage = imageUrl && !failed;
-
-  // Reset lỗi khi ảnh đổi (upload ảnh mới sau khi ảnh cũ load lỗi) — nếu
-  // không, "failed" cũ còn treo sẽ chặn ảnh mới không bao giờ hiện được.
-  useEffect(() => setFailed(false), [imageUrl]);
+  // Ảnh danh mục mới có thumbnail 400px; ảnh cũ chưa chạy script tối ưu thì
+  // `-thumb` trả 404 — rơi về ẢNH GỐC, không để badge mất ảnh/emoji.
+  const { src, showImage, onError } = useThumbFallback(imageUrl);
 
   return (
     <button
@@ -601,10 +684,11 @@ function CategoryImageBadge({
       />
       {showImage ? (
         <img
-          src={imageUrl}
+          src={src!}
           alt=""
           loading="lazy"
-          onError={() => setFailed(true)}
+          decoding="async"
+          onError={onError}
           className="size-full object-cover"
         />
       ) : (
@@ -619,6 +703,16 @@ function CategoryPanel({ categories, onRun }: { categories: AdminCategory[]; onR
   const [icon, setIcon] = useState("");
   const [imageUrl, setImageUrl] = useState<string | null>(null);
   const [uploading, setUploading] = useState(false);
+  const [page, setPage] = useState(1);
+
+  // Cùng kiểu phân trang với tab Món ăn. Xoá danh mục làm tổng trang co lại
+  // thì kẹp về trang cuối còn dữ liệu.
+  const pageCount = Math.max(1, Math.ceil(categories.length / CATEGORIES_PER_PAGE));
+  const currentPage = Math.min(page, pageCount);
+  const pageCategories = categories.slice(
+    (currentPage - 1) * CATEGORIES_PER_PAGE,
+    currentPage * CATEGORIES_PER_PAGE,
+  );
 
   async function onPickImage(file: File) {
     setUploading(true);
@@ -684,10 +778,19 @@ function CategoryPanel({ categories, onRun }: { categories: AdminCategory[]; onR
       </form>
 
       <ul className="flex flex-col divide-y divide-outline-variant">
-        {categories.map((c) => (
+        {pageCategories.map((c) => (
           <CategoryRow key={c.id} category={c} onRun={onRun} />
         ))}
       </ul>
+
+      <Pagination
+        page={currentPage}
+        pageSize={CATEGORIES_PER_PAGE}
+        total={categories.length}
+        onChange={setPage}
+        noun="danh mục"
+        alwaysShow
+      />
     </section>
   );
 }

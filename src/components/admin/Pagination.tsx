@@ -12,22 +12,28 @@ function pageItems(page: number, pageCount: number): Array<number | "gap"> {
   return out;
 }
 
-/** Thanh phân trang: "Đơn 21–40 / 135" + nút trước/sau + số trang. Ẩn khi chỉ có 1 trang. */
+/**
+ * Thanh phân trang: "Đơn 21–40 / 135" + nút trước/sau + số trang. Ẩn khi chỉ có 1 trang.
+ * `alwaysShow`: vẫn hiện dòng đếm khi chỉ có 1 trang (dùng cho danh sách ngắn, để người
+ * dùng thấy tổng số dòng) — nút chuyển trang tự ẩn vì không có gì để chuyển.
+ */
 export default function Pagination({
   page,
   pageSize,
   total,
   onChange,
   noun = "đơn",
+  alwaysShow = false,
 }: {
   page: number;
   pageSize: number;
   total: number;
   onChange: (page: number) => void;
   noun?: string;
+  alwaysShow?: boolean;
 }) {
   const pageCount = Math.max(1, Math.ceil(total / pageSize));
-  if (total <= pageSize) return null;
+  if (!alwaysShow && total <= pageSize) return null;
 
   const first = (page - 1) * pageSize + 1;
   const last = Math.min(total, page * pageSize);
@@ -42,6 +48,7 @@ export default function Pagination({
       <p className="text-label-md text-on-surface-variant">
         {noun.charAt(0).toUpperCase() + noun.slice(1)} {first}–{last} / {total}
       </p>
+      {pageCount > 1 && (
       <div className="flex items-center gap-1">
         <button
           type="button"
@@ -83,6 +90,7 @@ export default function Pagination({
           <ChevronRight size={16} strokeWidth={2.4} />
         </button>
       </div>
+      )}
     </nav>
   );
 }
